@@ -91,3 +91,9 @@ CONFIG_LWIP_IPV6=n
 CONFIG_ESP_WIFI_TASK_PINNED_TO_CORE_0=y
 CONFIG_LWIP_TCPIP_TASK_AFFINITY_CPU0=y
 CONFIG_LWIP_TCPIP_TASK_PRIO=4
+
+# A crash's coredump in the coredump partition (partitions.csv; the 203 Launcher's layout has one at
+# 0x160000), uploaded on the next start by Vittil (idf_component.yml). Vittil's own crash summary hook is
+# off: DeviceLog.cpp already wraps esp_panic_handler, and the link allows one wrap.
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+# CONFIG_VITTIL_SUMMARY is not set

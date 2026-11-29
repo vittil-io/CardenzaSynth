@@ -22,6 +22,8 @@
 #include <freertos/task.h>
 #include <xtensa_context.h>
 
+#include <vittil.h>
+
 #include "CardenzaBuildInfo.h"
 #include "Devices/Device.h"
 
@@ -88,6 +90,9 @@ struct Stream {
   // change to the Learn guide as "@K..." / "@H..."). Kept out of the ring, so a few hundred presses do
   // not push out what came before a crash, and out of log.txt with it.
   bool skipping = false;
+  // The line being written, for Vittil's crash report (Forward). Used under the stream's own lock.
+  char line[160];
+  std::size_t lineLength = 0;
 };
 Stream g_out, g_err;
 std::uint32_t g_allocationNotes = 0;
@@ -201,11 +206,45 @@ void Keep(Stream& stream, const char* data, std::size_t size)
   portEXIT_CRITICAL(&g_lock);
 }
 
+// An ESP-IDF log line ("I (1234) tag: ...", in colour or not). Vittil has those from esp_log itself.
+bool IsEspLogLine(const char* text, std::size_t length)
+{
+  std::size_t at = 0;
+  if (length > 1 && text[0] == '\033' && text[1] == '[')
+  {
+    at = 2;
+    while (at < length && text[at] != 'm') ++at;
+    ++at;
+  }
+  return at + 2 < length && std::strchr("EWIDV", text[at]) != nullptr && text[at + 1] == ' ' && text[at + 2] == '(';
+}
+
+// Every finished console line that is not ESP-IDF's (printf: the apps' "Groove: ..." lines) into Vittil's
+// log tail, so a crash report ends with what the console showed. Console traffic ('@') stays out, as in
+// the ring.
+void Forward(Stream& stream, const char* data, std::size_t size)
+{
+  for (std::size_t index = 0; index < size; ++index)
+  {
+    const char c = data[index];
+    if (c != '\n')
+    {
+      if (stream.lineLength < sizeof(stream.line)) stream.line[stream.lineLength++] = c;  // a longer line is cut
+      continue;
+    }
+    std::size_t length = stream.lineLength;
+    if (length > 0 && stream.line[length - 1] == '\r') --length;
+    if (length > 0 && stream.line[0] != '@' && !IsEspLogLine(stream.line, length)) vittil_log_line(stream.line, length);
+    stream.lineLength = 0;
+  }
+}
+
 // The streams' write function from now on: the ring, then on as before (the cookie is the stream).
 _READ_WRITE_RETURN_TYPE WrappedWrite(struct _reent* reent, void* cookie, const char* data, _READ_WRITE_BUFSIZE_TYPE length)
 {
   Stream& stream = cookie == g_err.file ? g_err : g_out;
   if (length > 0) Keep(stream, data, static_cast<std::size_t>(length));
+  if (length > 0) Forward(stream, data, static_cast<std::size_t>(length));
   return stream.write != nullptr ? stream.write(reent, cookie, data, length) : length;
 }
 

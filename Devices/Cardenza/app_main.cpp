@@ -10,6 +10,7 @@
 #endif
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <vittil.h>
 
 #include "audio/audio.h"
 #include "display/presenter.h"
@@ -151,6 +152,8 @@ extern "C" void app_main(void)
 {
     // Before any task exists: what the previous run left in the log ring, and the console through it.
     Device::Log::Install();
+    // Crash reports: the coredump of a crash goes up on the next start (Devices/Cardenza/idf_component.yml).
+    vittil_start();
     AddPsramToHeap();
     heap_caps_register_failed_alloc_callback(LogFailedAllocation);
     BaseType_t created = pdFAIL;

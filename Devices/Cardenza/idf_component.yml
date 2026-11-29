@@ -1,0 +1,4 @@
+dependencies:
+  # Crash reports (app_main.cpp starts it): the coredump and the log lines before a crash, uploaded on the
+  # next start and decoded against this build's ELF. Needs ESP-IDF 5.5 or newer.
+  vittil-io/vittil: "^0.1.5"
